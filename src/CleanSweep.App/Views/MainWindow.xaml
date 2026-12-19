@@ -1,0 +1,873 @@
+<Window x:Class="CleanSweep.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CleanSweep.App.Views"
+        xmlns:vm="clr-namespace:CleanSweep.App.ViewModels"
+        Title="CleanSweep"
+        Icon="pack://application:,,,/Assets/cleansweep.ico"
+        Width="1180"
+        Height="740"
+        MinWidth="900"
+        MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource CanvasBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        PreviewKeyDown="Window_PreviewKeyDown">
+
+    <Window.Resources>
+        <local:BoolToVisibilityConverter x:Key="BoolToVis" />
+        <local:BoolToVisibilityConverter x:Key="InverseBoolToVis" Invert="True" />
+        <local:CountToVisibilityConverter x:Key="CountToVis" />
+        <local:CountToVisibilityConverter x:Key="ZeroCountToVis" Invert="True" />
+
+        <ContextMenu x:Key="AppRowContextMenu">
+            <MenuItem Header="Open Install Folder" Click="ContextOpenFolder_Click" />
+            <MenuItem Header="Copy Registry Key" Click="ContextCopyRegPath_Click" />
+            <MenuItem Header="Copy Uninstall Command" Click="ContextCopyUninstallCmd_Click" />
+            <Separator />
+            <MenuItem Header="Scan Leftovers for This App" Click="ContextDeepScanSingle_Click" />
+        </ContextMenu>
+
+        <ContextMenu x:Key="LeftoverRowContextMenu">
+            <MenuItem Header="Copy Path" Click="LeftoverCopyPath_Click" />
+            <MenuItem Header="Reveal in Explorer" Click="LeftoverOpenExplorer_Click" />
+        </ContextMenu>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ==================== NATIVE SINGLE-ROW COMMAND BAR ==================== -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource ChromeBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="14,0"
+                Height="46">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Minimal Brand Mark -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+                    <Path Data="M10,2 L17,5 V10 C17,14.2 14,17.8 10,19 C6,17.8 3,14.2 3,10 V5 Z M7.2,10.5 L9.2,12.5 L13.2,8.2"
+                          Stroke="{DynamicResource AccentBrush}"
+                          StrokeThickness="1.6"
+                          StrokeLineJoin="Round"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          Width="16" Height="16"
+                          Stretch="Uniform"
+                          Margin="0,0,8,0"
+                          VerticalAlignment="Center" />
+                    <TextBlock Text="CleanSweep"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Source Filter Tabs (underline active indicator — visible on AppList) -->
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding IsAppListVisible, Converter={StaticResource BoolToVis}}">
+                    <RadioButton Content="All" Style="{StaticResource FilterTabStyle}" IsChecked="{Binding IsFilterAll}" GroupName="SourceFilter" />
+                    <RadioButton Content="Desktop" Style="{StaticResource FilterTabStyle}" IsChecked="{Binding IsFilterDesktop}" GroupName="SourceFilter" />
+                    <RadioButton Content="Store" Style="{StaticResource FilterTabStyle}" IsChecked="{Binding IsFilterStore}" GroupName="SourceFilter" />
+                </StackPanel>
+
+                <!-- Compact Search Input (visible on AppList) -->
+                <Grid Grid.Column="2"
+                      Margin="16,0"
+                      MaxWidth="360"
+                      HorizontalAlignment="Right"
+                      Width="300"
+                      VerticalAlignment="Center"
+                      Visibility="{Binding IsAppListVisible, Converter={StaticResource BoolToVis}}">
+                    <TextBox x:Name="SearchBox"
+                             Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource SearchTextBoxStyle}"
+                             Padding="10,5,26,5"
+                             Height="29" />
+                    <TextBlock Text="Filter apps... (Ctrl+F)"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="12"
+                               IsHitTestVisible="False"
+                               VerticalAlignment="Center"
+                               Margin="11,0,28,0"
+                               Visibility="{Binding HasSearchQuery, Converter={StaticResource InverseBoolToVis}}" />
+                    <Button Content="×"
+                            Click="ClearSearchButton_Click"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="0,0,6,0"
+                            Padding="4,0"
+                            FontSize="14"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{DynamicResource TextSecondaryBrush}"
+                            Cursor="Hand"
+                            Visibility="{Binding HasSearchQuery, Converter={StaticResource BoolToVis}}" />
+                </Grid>
+
+                <!-- Quiet Utility Toolbar Controls -->
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox Content="System"
+                              IsChecked="{Binding ShowSystemComponents}"
+                              Margin="0,0,10,0"
+                              Visibility="{Binding IsAppListVisible, Converter={StaticResource BoolToVis}}"
+                              ToolTip="Include protected Windows components and updates" />
+
+                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtleBrush}" Margin="2,0,6,0" />
+
+                    <Button Command="{Binding ToggleDryRunCommand}"
+                            ToolTip="Preview uninstalls and leftover scans without changing anything on disk or in the Registry">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDryRunMode}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="{Binding DryRunBadgeText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </Button>
+
+                    <Button x:Name="ElevationButton"
+                            Click="ElevationButton_Click"
+                            ToolTip="Relaunch with Administrator privileges for machine-wide uninstallers and System Restore Points">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsElevated}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource SafeTextBrush}" />
+                                        <Setter Property="IsEnabled" Value="False" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsElevated}" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="{Binding ElevationLabel}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </Button>
+
+                    <Button Content="Refresh"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Command="{Binding RefreshCommand}"
+                            Visibility="{Binding IsAppListVisible, Converter={StaticResource BoolToVis}}"
+                            ToolTip="Rescan installed apps (F5)" />
+
+                    <Button Content="{Binding ThemeButtonLabel}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="ThemeToggleButton_Click"
+                            ToolTip="Toggle Light / Dark appearance" />
+
+                    <Button Content="Exit"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="CleanAndExitButton_Click"
+                            ToolTip="Clean session temp files and exit" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ==================== DRY-RUN THIN NOTICE BAR ==================== -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource AccentSoftBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="16,5"
+                Visibility="{Binding IsDryRunMode, Converter={StaticResource BoolToVis}}">
+            <TextBlock Foreground="{DynamicResource AccentTextBrush}"
+                       FontSize="12"
+                       Text="Dry-Run active — uninstallers will not launch and no files or registry keys will be modified." />
+        </Border>
+
+        <!-- ==================== SCREEN 1: FULL-BLEED APP TABLE ==================== -->
+        <Grid Grid.Row="2" Visibility="{Binding IsAppListVisible, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Sortable Column Header Strip -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource ChromeBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="14,0"
+                    Height="32">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="32" />
+                        <ColumnDefinition Width="2.6*" />
+                        <ColumnDefinition Width="1.5*" />
+                        <ColumnDefinition Width="110" />
+                        <ColumnDefinition Width="115" />
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="92" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button Grid.Column="0"
+                            Content="☐"
+                            Command="{Binding SelectAllVisibleCommand}"
+                            Style="{StaticResource ColumnHeaderButtonStyle}"
+                            FontSize="13.5"
+                            ToolTip="Select / Deselect all visible apps (Ctrl+A)" />
+
+                    <Button Grid.Column="1" Content="{Binding NameHeader}" Command="{Binding SortByColumnCommand}" CommandParameter="Name" Style="{StaticResource ColumnHeaderButtonStyle}" />
+                    <Button Grid.Column="2" Content="{Binding PublisherHeader}" Command="{Binding SortByColumnCommand}" CommandParameter="Publisher" Style="{StaticResource ColumnHeaderButtonStyle}" />
+                    <TextBlock Grid.Column="3" Text="Type" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Text="Version" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <Button Grid.Column="5" Content="{Binding InstalledHeader}" Command="{Binding SortByColumnCommand}" CommandParameter="Date" Style="{StaticResource ColumnHeaderButtonStyle}" />
+                    <Button Grid.Column="6" Content="{Binding SizeHeader}" Command="{Binding SortByColumnCommand}" CommandParameter="Size" Style="{StaticResource ColumnHeaderButtonStyle}" HorizontalContentAlignment="Right" Margin="0,0,18,0" />
+                </Grid>
+            </Border>
+
+            <!-- High-Density Virtualized App List -->
+            <ListView x:Name="AppsListView"
+                      Grid.Row="1"
+                      ItemsSource="{Binding FilteredApps}"
+                      Background="{DynamicResource SurfaceBrush}"
+                      BorderThickness="0"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                      VirtualizingPanel.IsVirtualizing="True"
+                      VirtualizingPanel.VirtualizationMode="Recycling"
+                      VirtualizingPanel.ScrollUnit="Pixel"
+                      SelectionMode="Single"
+                      PreviewMouseLeftButtonUp="AppsListView_PreviewMouseLeftButtonUp"
+                      KeyDown="AppsListView_KeyDown">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListViewItem">
+                                    <Grid>
+                                        <Border x:Name="RowBorder"
+                                                Background="{TemplateBinding Background}"
+                                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                BorderThickness="0,0,0,1"
+                                                Padding="14,0"
+                                                Height="36">
+                                            <ContentPresenter VerticalAlignment="Center" />
+                                        </Border>
+                                        <!-- Crisp 2px Win11 selection accent bar -->
+                                        <Border x:Name="SelectStripe"
+                                                Width="2"
+                                                HorizontalAlignment="Left"
+                                                Margin="0,5"
+                                                CornerRadius="1"
+                                                Background="{DynamicResource AccentBrush}"
+                                                Visibility="Collapsed" />
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                            <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+                                            <Setter TargetName="SelectStripe" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                        <Setter Property="ContextMenu" Value="{StaticResource AppRowContextMenu}" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+
+                <ListView.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:AppItemViewModel}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="32" />
+                                <ColumnDefinition Width="2.6*" />
+                                <ColumnDefinition Width="1.5*" />
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="115" />
+                                <ColumnDefinition Width="96" />
+                                <ColumnDefinition Width="92" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Checkbox -->
+                            <CheckBox Grid.Column="0"
+                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                      VerticalAlignment="Center" />
+
+                            <!-- Icon + Application Name -->
+                            <Grid Grid.Column="1" Margin="0,0,12,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="26" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <Grid Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <Border CornerRadius="3"
+                                            Background="{DynamicResource FallbackIconBgBrush}"
+                                            Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVis}}">
+                                        <TextBlock Text="{Binding MonogramLetter}"
+                                                   Foreground="{DynamicResource FallbackIconFgBrush}"
+                                                   FontWeight="SemiBold"
+                                                   FontSize="10"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <Image Source="{Binding Icon}"
+                                           Width="18" Height="18"
+                                           RenderOptions.BitmapScalingMode="HighQuality"
+                                           Visibility="{Binding HasIcon, Converter={StaticResource BoolToVis}}" />
+                                </Grid>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DisplayName}"
+                                               FontSize="12.5"
+                                               FontWeight="Medium"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="  · System"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource WarningTextBrush}"
+                                               VerticalAlignment="Center"
+                                               Visibility="{Binding IsProtectedSystemApp, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Publisher -->
+                            <TextBlock Grid.Column="2"
+                                       Text="{Binding Publisher}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,0,12,0" />
+
+                            <!-- Type (quiet muted label — zero pill clutter) -->
+                            <TextBlock Grid.Column="3"
+                                       Text="{Binding TypeDisplay}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+
+                            <!-- Version (tabular numerals) -->
+                            <TextBlock Grid.Column="4"
+                                       Text="{Binding Version}"
+                                       FontSize="12"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,0,8,0" />
+
+                            <!-- Installed Date -->
+                            <TextBlock Grid.Column="5"
+                                       Text="{Binding InstallDateDisplay}"
+                                       FontSize="12"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+
+                            <!-- Size -->
+                            <TextBlock Grid.Column="6"
+                                       Text="{Binding SizeDisplay}"
+                                       FontSize="12"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <!-- Loading State Overlay -->
+            <Border Grid.Row="1"
+                    Background="{DynamicResource SurfaceBrush}"
+                    Opacity="0.94"
+                    Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="240">
+                    <TextBlock Text="Scanning installed applications..."
+                               FontSize="13"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,10" />
+                    <ProgressBar IsIndeterminate="True" Height="3" />
+                </StackPanel>
+            </Border>
+
+            <!-- Flush Bottom Status / Batch Action Bar -->
+            <Border Grid.Row="2"
+                    Background="{DynamicResource ChromeBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="14,0"
+                    Height="48">
+                <Grid>
+                    <!-- State A: Nothing Selected — Quiet Native Status Bar -->
+                    <Grid Visibility="{Binding SelectedAppCount, Converter={StaticResource ZeroCountToVis}}">
+                        <TextBlock Text="{Binding StatusMessage}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Left" />
+                        <TextBlock Text="Click or Space to select multiple · Shift+Click for range · Right-click for options"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Right" />
+                    </Grid>
+
+                    <!-- State B: 1+ Apps Selected — Focused Batch Action Bar -->
+                    <Grid Visibility="{Binding SelectedAppCount, Converter={StaticResource CountToVis}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding SelectedSummaryText}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <Button Content="Clear"
+                                    Command="{Binding ClearSelectionCommand}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Foreground="{DynamicResource AccentTextBrush}"
+                                    Margin="8,0,0,0" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <CheckBox Content="Restore point"
+                                      IsChecked="{Binding CreateRestorePoint}"
+                                      Margin="0,0,14,0"
+                                      ToolTip="Create a Windows System Restore Point before uninstalling" />
+                            <CheckBox Content="Quiet mode"
+                                      IsChecked="{Binding PreferQuietUninstall}"
+                                      Margin="0,0,14,0"
+                                      ToolTip="Use silent flags when supported; automatically falls back to interactive" />
+                            <CheckBox Content="Force if failed"
+                                      IsChecked="{Binding ForceRemoveIfFailed}"
+                                      ToolTip="If a native uninstaller fails, still scan leftovers for review" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Scan Leftovers"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Command="{Binding DeepScanSelectedCommand}"
+                                    Margin="0,0,8,0"
+                                    ToolTip="Inspect leftovers for selected apps without running uninstallers" />
+
+                            <Button Content="{Binding PrimaryUninstallCta}"
+                                    Command="{Binding StartBatchUninstallCommand}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource DangerButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsDryRunMode}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource AccentButtonBgBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ==================== SCREEN 2: BATCH PROGRESS ==================== -->
+        <Grid Grid.Row="2"
+              Background="{DynamicResource SurfaceBrush}"
+              Visibility="{Binding IsBatchProgressVisible, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0"
+                    Background="{DynamicResource ChromeBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="20,14">
+                <StackPanel>
+                    <TextBlock Text="{Binding BatchBannerMessage}" FontSize="15" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding RestorePointBanner}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,10" />
+                    <ProgressBar Value="{Binding BatchProgressPercent}" Maximum="100" Height="4" />
+                </StackPanel>
+            </Border>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding BatchQueue}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:BatchQueueItemViewModel}">
+                            <Border BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="20,11">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Message}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding LeftoversLabel}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource AccentTextBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,14,0" />
+                                        <TextBlock Text="{Binding StatusLabel}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <Border Grid.Row="2"
+                    Background="{DynamicResource ChromeBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="16,0"
+                    Height="48">
+                <Button Content="Cancel Remaining"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Command="{Binding CancelOperationCommand}"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center" />
+            </Border>
+        </Grid>
+
+        <!-- ==================== SCREEN 3: UNIFIED LEFTOVER REVIEW ==================== -->
+        <Grid Grid.Row="2"
+              Background="{DynamicResource SurfaceBrush}"
+              Visibility="{Binding IsLeftoverReviewVisible, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Compact Header & Selection Strip -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource ChromeBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="16,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Leftover Review" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" />
+
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource SafeBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                        <TextBlock Text="{Binding SafeLeftoverCount, StringFormat='{}{0} Safe'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
+
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                        <TextBlock Text="{Binding ReviewLeftoverCount, StringFormat='{}{0} Review'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
+
+                        <TextBlock Text="{Binding BlockedBySafetyGuardCount, StringFormat='{}{0} protected by SafetyGuard'}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBox Text="{Binding LeftoverSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource SearchTextBoxStyle}"
+                                 Width="220"
+                                 Height="28"
+                                 Margin="0,0,10,0"
+                                 ToolTip="Filter leftover paths" />
+                        <Button Content="Safe Only" Style="{StaticResource ToolbarButtonStyle}" Command="{Binding SelectSafeLeftoversCommand}" />
+                        <Button Content="All" Style="{StaticResource ToolbarButtonStyle}" Command="{Binding SelectAllLeftoversCommand}" />
+                        <Button Content="None" Style="{StaticResource ToolbarButtonStyle}" Command="{Binding DeselectAllLeftoversCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Grouped Leftover Rows -->
+            <Grid Grid.Row="1">
+                <StackPanel HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding HasNoLeftovers, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="No leftovers found"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="All target files and registry entries are already clean."
+                               FontSize="12.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,4,0,0"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding HasLeftovers, Converter={StaticResource BoolToVis}}">
+                    <ItemsControl ItemsSource="{Binding LeftoverGroups}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:LeftoverGroupViewModel}">
+                                <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                                    <Expander IsExpanded="{Binding IsExpanded}"
+                                              Foreground="{DynamicResource TextPrimaryBrush}"
+                                              Background="{DynamicResource SurfaceBrush}">
+                                        <Expander.Header>
+                                            <StackPanel Orientation="Horizontal" Margin="4,8">
+                                                <TextBlock Text="{Binding AppDisplayName}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding SummaryLabel}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           Margin="12,0,0,0"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Expander.Header>
+
+                                        <ItemsControl ItemsSource="{Binding Items}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type vm:LeftoverItemViewModel}">
+                                                    <Border BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                            BorderThickness="0,1,0,0"
+                                                            Padding="28,7,16,7"
+                                                            ContextMenu="{StaticResource LeftoverRowContextMenu}">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="28" />
+                                                                <ColumnDefinition Width="68" />
+                                                                <ColumnDefinition Width="74" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="88" />
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" />
+
+                                                            <!-- Quiet 6px Status Dot + Label -->
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <Ellipse Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                                    <Ellipse.Style>
+                                                                        <Style TargetType="Ellipse">
+                                                                            <Setter Property="Fill" Value="{DynamicResource WarningBrush}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsSafe}" Value="True">
+                                                                                    <Setter Property="Fill" Value="{DynamicResource SafeBrush}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Ellipse.Style>
+                                                                </Ellipse>
+                                                                <TextBlock Text="{Binding ConfidenceLabel}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsSafe}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource SafeTextBrush}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </StackPanel>
+
+                                                            <TextBlock Grid.Column="2"
+                                                                       Text="{Binding CategoryLabel}"
+                                                                       FontSize="11.5"
+                                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                                       VerticalAlignment="Center" />
+
+                                                            <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                                <TextBlock Text="{Binding TargetPath}"
+                                                                           FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                           FontSize="11.5"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           ToolTip="{Binding TargetPath}" />
+                                                                <TextBlock Text="{Binding MatchReason}"
+                                                                           FontSize="11"
+                                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                                           Margin="0,1,0,0" />
+                                                            </StackPanel>
+
+                                                            <TextBlock Grid.Column="4"
+                                                                       Text="{Binding SizeDisplay}"
+                                                                       FontSize="12"
+                                                                       Typography.NumeralAlignment="Tabular"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       HorizontalAlignment="Right"
+                                                                       VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Expander>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+
+            <!-- Flush Bottom Cleanup Footer -->
+            <Border Grid.Row="2"
+                    Background="{DynamicResource ChromeBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="16,0"
+                    Height="48">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox Content="Move files to Recycle Bin"
+                                  IsChecked="{Binding UseRecycleBin}"
+                                  Margin="0,0,16,0" />
+                        <CheckBox Content="Backup Registry (.reg)"
+                                  IsChecked="{Binding BackupRegistryBeforeDelete}"
+                                  Margin="0,0,16,0" />
+                        <TextBlock Text="{Binding SelectedLeftoverSizeDisplay, StringFormat='Reclaim {0}'}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Skip"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Command="{Binding ReturnToAppsCommand}"
+                                Margin="0,0,8,0" />
+                        <Button Content="{Binding CleanLeftoversCta}"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Command="{Binding ExecuteCleanupCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ==================== SCREEN 4: CLEANUP COMPLETE ==================== -->
+        <Grid Grid.Row="2"
+              Background="{DynamicResource SurfaceBrush}"
+              Visibility="{Binding IsCleanupCompleteVisible, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0"
+                    Background="{DynamicResource ChromeBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="20,14">
+                <StackPanel>
+                    <TextBlock Text="{Binding CleanupHeadline}" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource SafeTextBrush}" />
+                    <TextBlock Text="{Binding CleanupSubheadline}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                </StackPanel>
+            </Border>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding CleanupResults}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="20,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Column="0" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="Skipped" />
+                                                <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Succeeded}" Value="True">
+                                                        <Setter Property="Text" Value="Cleaned" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource SafeTextBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding Item.TargetPath}"
+                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                               FontSize="11.5"
+                                               TextTrimming="CharacterEllipsis"
+                                               Margin="0,0,14,0"
+                                               VerticalAlignment="Center" />
+
+                                    <TextBlock Grid.Column="2"
+                                               Text="{Binding Message}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <Border Grid.Row="2"
+                    Background="{DynamicResource ChromeBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="16,0"
+                    Height="48">
+                <Grid>
+                    <Button Content="Save .reg Backup..."
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Click="ExportLatestBackup_Click"
+                            Visibility="{Binding HasRegistryBackup, Converter={StaticResource BoolToVis}}" />
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="Back to Apps"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Command="{Binding ReturnToAppsCommand}"
+                                Margin="0,0,8,0" />
+                        <Button Content="Clean &amp; Exit"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Click="CleanAndExitButton_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

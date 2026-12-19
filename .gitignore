@@ -1,0 +1,20 @@
+# .NET build artifacts
+bin/
+obj/
+publish/
+artifacts/
+*.user
+*.suo
+*.cache
+.vs/
+TestResults/
+
+# Logs & temp
+*.log
+*.tmp
+*.reg
+
+# Local secrets & env
+.env
+.env.*
+!.env.example

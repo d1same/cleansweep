@@ -1,0 +1,79 @@
+<Window x:Class="CleanSweep.App.Views.ExitCleanupDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Exit CleanSweep"
+        Icon="pack://application:,,,/Assets/cleansweep.ico"
+        Width="440"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource CanvasBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="20,18,20,16">
+            <TextBlock Text="Clean session and exit"
+                       FontSize="15.5"
+                       FontWeight="SemiBold" />
+            <TextBlock Text="Temporary session files are deleted automatically on exit. CleanSweep writes nothing to AppData or the Registry."
+                       Margin="0,5,0,14"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+
+            <Border Style="{StaticResource DialogPanelStyle}" Padding="12" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock x:Name="FootprintSummaryText"
+                               FontSize="12"
+                               LineHeight="19"
+                               TextWrapping="Wrap" />
+
+                    <Button x:Name="ExportBackupButton"
+                            Content="Save .reg backup before wiping..."
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            HorizontalAlignment="Left"
+                            Margin="0,10,0,0"
+                            Click="ExportBackupButton_Click"
+                            Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource DialogPanelStyle}" Padding="12">
+                <StackPanel>
+                    <CheckBox x:Name="SelfDeleteCheckBox"
+                              Content="Delete portable CleanSweep.exe after exit"
+                              FontWeight="Medium" />
+                    <TextBlock x:Name="SelfDeleteNoteText"
+                               Margin="23,4,0,0"
+                               FontSize="11.5"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <Border Grid.Row="1"
+                Background="{DynamicResource ChromeBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="20,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="0,0,8,0"
+                        IsCancel="True"
+                        Click="CancelButton_Click" />
+                <Button x:Name="ConfirmExitButton"
+                        Content="Clean &amp; Exit"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        IsDefault="True"
+                        Click="ConfirmExitButton_Click" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
