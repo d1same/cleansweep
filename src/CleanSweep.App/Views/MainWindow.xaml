@@ -58,16 +58,11 @@
 
                 <!-- Minimal Brand Mark -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
-                    <Path Data="M10,2 L17,5 V10 C17,14.2 14,17.8 10,19 C6,17.8 3,14.2 3,10 V5 Z M7.2,10.5 L9.2,12.5 L13.2,8.2"
-                          Stroke="{DynamicResource AccentBrush}"
-                          StrokeThickness="1.6"
-                          StrokeLineJoin="Round"
-                          StrokeStartLineCap="Round"
-                          StrokeEndLineCap="Round"
-                          Width="16" Height="16"
-                          Stretch="Uniform"
-                          Margin="0,0,8,0"
-                          VerticalAlignment="Center" />
+                    <Image Source="pack://application:,,,/Assets/cleansweep-logo.png"
+                           Width="20" Height="20"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           Margin="0,0,8,0"
+                           VerticalAlignment="Center" />
                     <TextBlock Text="CleanSweep"
                                FontSize="13.5"
                                FontWeight="SemiBold"

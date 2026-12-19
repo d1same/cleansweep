@@ -21,5 +21,6 @@
   <ItemGroup>
     <ProjectReference Include="..\CleanSweep.Core\CleanSweep.Core.csproj" />
     <Resource Include="Assets\cleansweep.ico" />
+    <Resource Include="Assets\cleansweep-logo.png" />
   </ItemGroup>
 </Project>
